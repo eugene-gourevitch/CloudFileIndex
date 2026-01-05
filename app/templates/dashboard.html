@@ -1,0 +1,326 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - CloudFileIndex{% endblock %}
+
+{% block body %}
+<div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+        <div class="logo">
+            <div class="logo-icon">
+                <i class="ri-folder-cloud-line"></i>
+            </div>
+            <span class="logo-text">CloudFileIndex</span>
+        </div>
+
+        <nav class="nav-section">
+            <div class="nav-label">Main</div>
+            <a href="/dashboard" class="nav-item active">
+                <i class="ri-search-line"></i>
+                <span>Search</span>
+            </a>
+            <a href="/sources" class="nav-item">
+                <i class="ri-hard-drive-2-line"></i>
+                <span>Storage Sources</span>
+                <span class="nav-badge" id="sourcesCount">0</span>
+            </a>
+            <a href="/devices" class="nav-item">
+                <i class="ri-computer-line"></i>
+                <span>Devices</span>
+                <span class="nav-badge" id="devicesCount">0</span>
+            </a>
+        </nav>
+
+        <nav class="nav-section">
+            <div class="nav-label">Quick Access</div>
+            <a href="#" class="nav-item" onclick="filterByType('invoice')">
+                <i class="ri-file-text-line"></i>
+                <span>Invoices</span>
+            </a>
+            <a href="#" class="nav-item" onclick="filterByType('contract')">
+                <i class="ri-file-paper-2-line"></i>
+                <span>Contracts</span>
+            </a>
+            <a href="#" class="nav-item" onclick="filterByType('report')">
+                <i class="ri-bar-chart-box-line"></i>
+                <span>Reports</span>
+            </a>
+        </nav>
+
+        <div class="user-section">
+            <div class="user-card">
+                <div class="user-avatar" id="userAvatar">U</div>
+                <div class="user-info">
+                    <div class="user-name" id="userName">User</div>
+                    <div class="user-email" id="userEmail">user@example.com</div>
+                </div>
+                <button onclick="logout()" style="background: none; border: none; color: var(--gray); cursor: pointer;">
+                    <i class="ri-logout-box-r-line"></i>
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <header class="page-header">
+            <div>
+                <h1 class="page-title">Search Your Files</h1>
+                <p class="page-subtitle">Find any file across all your storage sources</p>
+            </div>
+        </header>
+
+        <!-- Stats Row -->
+        <div class="stats-row">
+            <div class="stat-card">
+                <div class="stat-card-icon" style="background: #e0e7ff; color: #4338ca;">
+                    <i class="ri-file-3-line"></i>
+                </div>
+                <div class="stat-card-value" id="totalFiles">0</div>
+                <div class="stat-card-label">Total Files</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-card-icon" style="background: #dcfce7; color: #16a34a;">
+                    <i class="ri-hard-drive-2-line"></i>
+                </div>
+                <div class="stat-card-value" id="totalSources">0</div>
+                <div class="stat-card-label">Storage Sources</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-card-icon" style="background: #fef3c7; color: #b45309;">
+                    <i class="ri-computer-line"></i>
+                </div>
+                <div class="stat-card-value" id="totalDevices">0</div>
+                <div class="stat-card-label">Connected Devices</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-card-icon" style="background: #fce7f3; color: #be185d;">
+                    <i class="ri-robot-line"></i>
+                </div>
+                <div class="stat-card-value" id="analyzedFiles">0</div>
+                <div class="stat-card-label">AI Analyzed</div>
+            </div>
+        </div>
+
+        <!-- Search -->
+        <div class="search-container">
+            <form class="search-box" onsubmit="performSearch(event)">
+                <div class="search-input-wrapper">
+                    <i class="ri-search-line"></i>
+                    <input type="text" class="search-input" id="searchInput"
+                           placeholder="Search files... Try 'invoices from last month' or 'contracts with Acme'">
+                </div>
+                <button type="submit" class="btn btn-primary">
+                    <i class="ri-search-line"></i>
+                    Search
+                </button>
+            </form>
+        </div>
+
+        <!-- Results -->
+        <div class="results-section" id="resultsSection" style="display: none;">
+            <div class="results-header">
+                <span class="results-count" id="resultsCount">0 results</span>
+                <div class="view-toggle">
+                    <button class="view-btn active"><i class="ri-list-check"></i></button>
+                    <button class="view-btn"><i class="ri-grid-fill"></i></button>
+                </div>
+            </div>
+            <ul class="file-list" id="fileList">
+                <!-- Results will be inserted here -->
+            </ul>
+        </div>
+
+        <!-- Empty State -->
+        <div class="empty-state" id="emptyState">
+            <i class="ri-search-eye-line"></i>
+            <h3>Start searching</h3>
+            <p>Type a query above to find files across all your connected storage sources.</p>
+        </div>
+
+        <!-- No Sources State -->
+        <div class="empty-state" id="noSourcesState" style="display: none;">
+            <i class="ri-hard-drive-2-line"></i>
+            <h3>No storage sources connected</h3>
+            <p>Add a local folder or connect cloud storage to start indexing your files.</p>
+            <a href="/sources" class="btn btn-primary">
+                <i class="ri-add-line"></i>
+                Add Storage Source
+            </a>
+        </div>
+    </main>
+</div>
+
+<script>
+// Check auth
+if (!localStorage.getItem('token')) {
+    window.location.href = '/login';
+}
+
+// Load user info
+const user = JSON.parse(localStorage.getItem('user') || '{}');
+document.getElementById('userName').textContent = user.full_name || 'User';
+document.getElementById('userEmail').textContent = user.email || '';
+document.getElementById('userAvatar').textContent = (user.full_name || user.email || 'U')[0].toUpperCase();
+
+// Load stats
+async function loadStats() {
+    try {
+        const headers = { 'Authorization': `Bearer ${localStorage.getItem('token')}` };
+
+        // Get sources
+        const sourcesRes = await fetch('/api/v1/sources', { headers });
+        if (sourcesRes.ok) {
+            const sources = await sourcesRes.json();
+            document.getElementById('totalSources').textContent = sources.length;
+            document.getElementById('sourcesCount').textContent = sources.length;
+
+            if (sources.length === 0) {
+                document.getElementById('emptyState').style.display = 'none';
+                document.getElementById('noSourcesState').style.display = 'block';
+            }
+
+            // Calculate total files
+            let totalFiles = 0;
+            sources.forEach(s => totalFiles += s.total_files || 0);
+            document.getElementById('totalFiles').textContent = totalFiles.toLocaleString();
+        }
+
+        // Get devices
+        const devicesRes = await fetch('/api/v1/sources/devices', { headers });
+        if (devicesRes.ok) {
+            const devices = await devicesRes.json();
+            document.getElementById('totalDevices').textContent = devices.length;
+            document.getElementById('devicesCount').textContent = devices.length;
+        }
+    } catch (err) {
+        console.error('Failed to load stats', err);
+    }
+}
+
+loadStats();
+
+// Search
+async function performSearch(e) {
+    if (e) e.preventDefault();
+
+    const query = document.getElementById('searchInput').value.trim();
+    if (!query) return;
+
+    document.getElementById('emptyState').style.display = 'none';
+    document.getElementById('noSourcesState').style.display = 'none';
+    document.getElementById('resultsSection').style.display = 'block';
+    document.getElementById('fileList').innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+
+    try {
+        const response = await fetch(`/api/v1/search?q=${encodeURIComponent(query)}`, {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+
+        if (response.ok) {
+            const results = await response.json();
+            displayResults(results);
+        } else {
+            showToast('Search failed', 'error');
+        }
+    } catch (err) {
+        showToast('Connection error', 'error');
+    }
+}
+
+function displayResults(results) {
+    const list = document.getElementById('fileList');
+    document.getElementById('resultsCount').textContent = `${results.length} results`;
+
+    if (results.length === 0) {
+        list.innerHTML = `
+            <div class="empty-state">
+                <i class="ri-file-search-line"></i>
+                <h3>No files found</h3>
+                <p>Try a different search query</p>
+            </div>
+        `;
+        return;
+    }
+
+    list.innerHTML = results.map(file => {
+        const iconClass = getFileIconClass(file.extension);
+        return `
+            <li class="file-item" onclick="viewFile('${file.id}')">
+                <div class="file-icon ${iconClass}">
+                    <i class="${getFileIcon(file.extension)}"></i>
+                </div>
+                <div class="file-info">
+                    <div class="file-name">${file.filename}</div>
+                    <div class="file-meta">
+                        <span>${formatFileSize(file.size_bytes)}</span>
+                        <span>${formatDate(file.modified_at_source)}</span>
+                    </div>
+                </div>
+                <div class="file-tags">
+                    ${file.document_type ? `<span class="tag type">${file.document_type}</span>` : ''}
+                    ${file.project_name ? `<span class="tag project">${file.project_name}</span>` : ''}
+                    ${file.client_name ? `<span class="tag client">${file.client_name}</span>` : ''}
+                </div>
+                <div class="file-source">
+                    <i class="ri-folder-line"></i>
+                    ${file.storage_source_name || 'Local'}
+                </div>
+            </li>
+        `;
+    }).join('');
+}
+
+function filterByType(type) {
+    document.getElementById('searchInput').value = `type:${type}`;
+    performSearch();
+}
+
+function getFileIconClass(ext) {
+    if (!ext) return 'other';
+    ext = ext.toLowerCase();
+    if (ext === '.pdf') return 'pdf';
+    if (['.doc', '.docx'].includes(ext)) return 'doc';
+    if (['.xls', '.xlsx'].includes(ext)) return 'xls';
+    if (['.jpg', '.jpeg', '.png', '.gif'].includes(ext)) return 'img';
+    return 'other';
+}
+
+function getFileIcon(ext) {
+    if (!ext) return 'ri-file-line';
+    ext = ext.toLowerCase();
+    if (ext === '.pdf') return 'ri-file-pdf-line';
+    if (['.doc', '.docx'].includes(ext)) return 'ri-file-word-line';
+    if (['.xls', '.xlsx'].includes(ext)) return 'ri-file-excel-line';
+    if (['.jpg', '.jpeg', '.png', '.gif'].includes(ext)) return 'ri-image-line';
+    return 'ri-file-line';
+}
+
+function formatFileSize(bytes) {
+    if (!bytes) return '-';
+    const units = ['B', 'KB', 'MB', 'GB'];
+    let i = 0;
+    while (bytes >= 1024 && i < units.length - 1) {
+        bytes /= 1024;
+        i++;
+    }
+    return `${bytes.toFixed(1)} ${units[i]}`;
+}
+
+function formatDate(dateStr) {
+    if (!dateStr) return '-';
+    return new Date(dateStr).toLocaleDateString();
+}
+
+function viewFile(id) {
+    // TODO: Open file details modal
+    console.log('View file:', id);
+}
+
+function logout() {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    window.location.href = '/login';
+}
+</script>
+{% endblock %}

@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+
+{% block title %}Devices - CloudFileIndex{% endblock %}
+
+{% block body %}
+<div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+        <div class="logo">
+            <div class="logo-icon">
+                <i class="ri-folder-cloud-line"></i>
+            </div>
+            <span class="logo-text">CloudFileIndex</span>
+        </div>
+
+        <nav class="nav-section">
+            <div class="nav-label">Main</div>
+            <a href="/dashboard" class="nav-item">
+                <i class="ri-search-line"></i>
+                <span>Search</span>
+            </a>
+            <a href="/sources" class="nav-item">
+                <i class="ri-hard-drive-2-line"></i>
+                <span>Storage Sources</span>
+            </a>
+            <a href="/devices" class="nav-item active">
+                <i class="ri-computer-line"></i>
+                <span>Devices</span>
+            </a>
+        </nav>
+
+        <div class="user-section">
+            <div class="user-card">
+                <div class="user-avatar" id="userAvatar">U</div>
+                <div class="user-info">
+                    <div class="user-name" id="userName">User</div>
+                    <div class="user-email" id="userEmail">user@example.com</div>
+                </div>
+                <button onclick="logout()" style="background: none; border: none; color: var(--gray); cursor: pointer;">
+                    <i class="ri-logout-box-r-line"></i>
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <header class="page-header">
+            <div>
+                <h1 class="page-title">Connected Devices</h1>
+                <p class="page-subtitle">Manage computers syncing files to your index</p>
+            </div>
+            <button class="btn btn-primary" onclick="showAddDeviceModal()">
+                <i class="ri-add-line"></i>
+                Add Device
+            </button>
+        </header>
+
+        <!-- Setup Instructions -->
+        <div class="card" style="margin-bottom: 32px; background: linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%);">
+            <h3 style="margin-bottom: 12px;"><i class="ri-information-line"></i> How to Add a Device</h3>
+            <ol style="margin-left: 20px; line-height: 1.8;">
+                <li>Click "Add Device" and give it a name (e.g., "Work Laptop")</li>
+                <li>Copy the generated API key</li>
+                <li>Download the CloudFileIndex client on your computer</li>
+                <li>Run: <code style="background: rgba(0,0,0,0.1); padding: 2px 8px; border-radius: 4px;">python -m cli setup --api-key YOUR_KEY</code></li>
+                <li>Add folders to sync: <code style="background: rgba(0,0,0,0.1); padding: 2px 8px; border-radius: 4px;">python -m cli add "C:\Your\Folder" --sync</code></li>
+            </ol>
+        </div>
+
+        <!-- Devices List -->
+        <div class="cards-grid" id="devicesGrid">
+            <div class="loading"><div class="spinner"></div></div>
+        </div>
+
+        <!-- Empty State -->
+        <div class="empty-state" id="emptyState" style="display: none;">
+            <i class="ri-computer-line"></i>
+            <h3>No devices connected</h3>
+            <p>Add a device to start syncing files from your computers</p>
+            <button class="btn btn-primary" onclick="showAddDeviceModal()">
+                <i class="ri-add-line"></i>
+                Add Your First Device
+            </button>
+        </div>
+    </main>
+</div>
+
+<!-- Add Device Modal -->
+<div class="modal-overlay" id="addDeviceModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 class="modal-title">Add New Device</h3>
+            <button class="modal-close" onclick="closeModal('addDeviceModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label class="form-label">Device Name</label>
+                <input type="text" class="form-input" id="deviceName" placeholder="e.g., Work Laptop, Gaming PC">
+                <p class="form-hint">A friendly name to identify this computer</p>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeModal('addDeviceModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="addDevice()">
+                <i class="ri-add-line"></i> Create Device
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- API Key Modal -->
+<div class="modal-overlay" id="apiKeyModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 class="modal-title">Device Created!</h3>
+            <button class="modal-close" onclick="closeModal('apiKeyModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <p style="margin-bottom: 16px;">Copy this API key and use it to set up the client on your device:</p>
+            <div style="background: var(--light); padding: 16px; border-radius: 8px; margin-bottom: 16px; word-break: break-all; font-family: monospace;" id="apiKeyDisplay">
+                <!-- API key will be inserted here -->
+            </div>
+            <button class="btn btn-secondary" style="width: 100%;" onclick="copyApiKey()">
+                <i class="ri-file-copy-line"></i> Copy to Clipboard
+            </button>
+            <p style="margin-top: 16px; color: var(--warning); font-size: 13px;">
+                <i class="ri-alert-line"></i> Save this key! It won't be shown again.
+            </p>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-primary" onclick="closeModal('apiKeyModal'); loadDevices();">Done</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// Check auth
+if (!localStorage.getItem('token')) {
+    window.location.href = '/login';
+}
+
+// Load user
+const user = JSON.parse(localStorage.getItem('user') || '{}');
+document.getElementById('userName').textContent = user.full_name || 'User';
+document.getElementById('userEmail').textContent = user.email || '';
+document.getElementById('userAvatar').textContent = (user.full_name || user.email || 'U')[0].toUpperCase();
+
+let currentApiKey = '';
+
+// Load devices
+async function loadDevices() {
+    try {
+        const response = await fetch('/api/v1/sources/devices', {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+
+        if (response.ok) {
+            const devices = await response.json();
+            displayDevices(devices);
+        }
+    } catch (err) {
+        showToast('Failed to load devices', 'error');
+    }
+}
+
+function displayDevices(devices) {
+    const grid = document.getElementById('devicesGrid');
+
+    if (devices.length === 0) {
+        grid.innerHTML = '';
+        document.getElementById('emptyState').style.display = 'block';
+        return;
+    }
+
+    document.getElementById('emptyState').style.display = 'none';
+
+    grid.innerHTML = devices.map(device => {
+        const isOnline = device.is_online;
+        const statusColor = isOnline ? 'var(--success)' : 'var(--gray)';
+        const statusText = isOnline ? 'Online' : 'Offline';
+
+        return `
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-icon device">
+                        <i class="ri-computer-line"></i>
+                    </div>
+                    <div style="flex: 1;">
+                        <div class="card-title">${device.name}</div>
+                        <div class="card-subtitle">${device.hostname || device.platform || 'Unknown'}</div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 6px; color: ${statusColor};">
+                        <span style="width: 8px; height: 8px; background: ${statusColor}; border-radius: 50%;"></span>
+                        ${statusText}
+                    </div>
+                </div>
+                <p style="color: var(--gray); font-size: 13px; margin-bottom: 16px;">
+                    Last seen: ${device.last_seen_at ? formatDate(device.last_seen_at) : 'Never'}
+                </p>
+                <div style="display: flex; gap: 8px;">
+                    <button class="btn btn-secondary" style="flex: 1; padding: 10px;" onclick="regenerateKey('${device.id}')">
+                        <i class="ri-key-2-line"></i> New Key
+                    </button>
+                    <button class="btn btn-secondary" style="padding: 10px;" onclick="deleteDevice('${device.id}')">
+                        <i class="ri-delete-bin-line"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function formatDate(dateStr) {
+    if (!dateStr) return 'Unknown';
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diff = now - date;
+
+    if (diff < 60000) return 'Just now';
+    if (diff < 3600000) return `${Math.floor(diff / 60000)} min ago`;
+    if (diff < 86400000) return `${Math.floor(diff / 3600000)} hours ago`;
+    return date.toLocaleDateString();
+}
+
+// Modals
+function showAddDeviceModal() {
+    document.getElementById('deviceName').value = '';
+    document.getElementById('addDeviceModal').classList.add('active');
+}
+
+function closeModal(id) {
+    document.getElementById(id).classList.remove('active');
+}
+
+// Add device
+async function addDevice() {
+    const name = document.getElementById('deviceName').value.trim();
+
+    if (!name) {
+        showToast('Please enter a device name', 'warning');
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/v1/sources/devices', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${localStorage.getItem('token')}`
+            },
+            body: JSON.stringify({ name: name })
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            currentApiKey = data.api_key;
+            closeModal('addDeviceModal');
+            document.getElementById('apiKeyDisplay').textContent = currentApiKey;
+            document.getElementById('apiKeyModal').classList.add('active');
+        } else {
+            const error = await response.json();
+            showToast(error.detail || 'Failed to create device', 'error');
+        }
+    } catch (err) {
+        showToast('Connection error', 'error');
+    }
+}
+
+function copyApiKey() {
+    navigator.clipboard.writeText(currentApiKey).then(() => {
+        showToast('API key copied!', 'success');
+    });
+}
+
+// Regenerate key
+async function regenerateKey(id) {
+    if (!confirm('Generate a new API key? The old key will stop working.')) {
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/v1/sources/devices/${id}/regenerate-key`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+
+        if (response.ok) {
+            const data = await response.json();
+            currentApiKey = data.api_key;
+            document.getElementById('apiKeyDisplay').textContent = currentApiKey;
+            document.getElementById('apiKeyModal').classList.add('active');
+        } else {
+            showToast('Failed to regenerate key', 'error');
+        }
+    } catch (err) {
+        showToast('Connection error', 'error');
+    }
+}
+
+// Delete device
+async function deleteDevice(id) {
+    if (!confirm('Are you sure you want to remove this device?')) {
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/v1/sources/devices/${id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+
+        if (response.ok) {
+            showToast('Device removed', 'success');
+            loadDevices();
+        } else {
+            showToast('Failed to remove device', 'error');
+        }
+    } catch (err) {
+        showToast('Connection error', 'error');
+    }
+}
+
+function logout() {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    window.location.href = '/login';
+}
+
+loadDevices();
+</script>
+{% endblock %}

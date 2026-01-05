@@ -1,0 +1,415 @@
+{% extends "base.html" %}
+
+{% block title %}Storage Sources - CloudFileIndex{% endblock %}
+
+{% block body %}
+<div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+        <div class="logo">
+            <div class="logo-icon">
+                <i class="ri-folder-cloud-line"></i>
+            </div>
+            <span class="logo-text">CloudFileIndex</span>
+        </div>
+
+        <nav class="nav-section">
+            <div class="nav-label">Main</div>
+            <a href="/dashboard" class="nav-item">
+                <i class="ri-search-line"></i>
+                <span>Search</span>
+            </a>
+            <a href="/sources" class="nav-item active">
+                <i class="ri-hard-drive-2-line"></i>
+                <span>Storage Sources</span>
+            </a>
+            <a href="/devices" class="nav-item">
+                <i class="ri-computer-line"></i>
+                <span>Devices</span>
+            </a>
+        </nav>
+
+        <div class="user-section">
+            <div class="user-card">
+                <div class="user-avatar" id="userAvatar">U</div>
+                <div class="user-info">
+                    <div class="user-name" id="userName">User</div>
+                    <div class="user-email" id="userEmail">user@example.com</div>
+                </div>
+                <button onclick="logout()" style="background: none; border: none; color: var(--gray); cursor: pointer;">
+                    <i class="ri-logout-box-r-line"></i>
+                </button>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <header class="page-header">
+            <div>
+                <h1 class="page-title">Storage Sources</h1>
+                <p class="page-subtitle">Manage your connected storage locations</p>
+            </div>
+        </header>
+
+        <!-- Add New Source -->
+        <div class="card" style="margin-bottom: 32px;">
+            <h3 style="margin-bottom: 20px;">Add Storage Source</h3>
+            <div class="add-source-grid">
+                <div class="source-option local" onclick="showAddLocalModal()">
+                    <i class="ri-folder-line"></i>
+                    <h4>Local Folder</h4>
+                    <p>Index files from this computer</p>
+                </div>
+                <div class="source-option onedrive" onclick="connectOneDrive()">
+                    <i class="ri-microsoft-line"></i>
+                    <h4>OneDrive</h4>
+                    <p>Connect Microsoft OneDrive</p>
+                </div>
+                <div class="source-option gdrive" onclick="connectGoogleDrive()">
+                    <i class="ri-google-line"></i>
+                    <h4>Google Drive</h4>
+                    <p>Connect Google Drive</p>
+                </div>
+                <div class="source-option idrive" onclick="showIDriveModal()">
+                    <i class="ri-cloud-line"></i>
+                    <h4>iDrive</h4>
+                    <p>Connect iDrive storage</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Connected Sources -->
+        <h3 style="margin-bottom: 20px;">Connected Sources</h3>
+        <div class="cards-grid" id="sourcesGrid">
+            <div class="loading"><div class="spinner"></div></div>
+        </div>
+
+        <!-- Empty State -->
+        <div class="empty-state" id="emptyState" style="display: none;">
+            <i class="ri-hard-drive-2-line"></i>
+            <h3>No storage sources yet</h3>
+            <p>Add a local folder or connect cloud storage above</p>
+        </div>
+    </main>
+</div>
+
+<!-- Add Local Folder Modal -->
+<div class="modal-overlay" id="localModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 class="modal-title">Add Local Folder</h3>
+            <button class="modal-close" onclick="closeModal('localModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label class="form-label">Folder Name</label>
+                <input type="text" class="form-input" id="localName" placeholder="My Documents">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Folder Path</label>
+                <input type="text" class="form-input" id="localPath" placeholder="C:\Users\YourName\Documents">
+                <p class="form-hint">Enter the full path to the folder you want to index</p>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeModal('localModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="addLocalSource()">
+                <i class="ri-add-line"></i> Add Folder
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- iDrive Modal -->
+<div class="modal-overlay" id="idriveModal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3 class="modal-title">Connect iDrive</h3>
+            <button class="modal-close" onclick="closeModal('idriveModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label class="form-label">Account Name</label>
+                <input type="text" class="form-input" id="idriveName" placeholder="My iDrive">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Access Key</label>
+                <input type="text" class="form-input" id="idriveAccessKey" placeholder="Your iDrive access key">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Secret Key</label>
+                <input type="password" class="form-input" id="idriveSecretKey" placeholder="Your iDrive secret key">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Bucket Name</label>
+                <input type="text" class="form-input" id="idriveBucket" placeholder="your-bucket-name">
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeModal('idriveModal')">Cancel</button>
+            <button class="btn btn-primary" onclick="addIDriveSource()">
+                <i class="ri-link"></i> Connect
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+// Check auth
+if (!localStorage.getItem('token')) {
+    window.location.href = '/login';
+}
+
+// Load user
+const user = JSON.parse(localStorage.getItem('user') || '{}');
+document.getElementById('userName').textContent = user.full_name || 'User';
+document.getElementById('userEmail').textContent = user.email || '';
+document.getElementById('userAvatar').textContent = (user.full_name || user.email || 'U')[0].toUpperCase();
+
+// Load sources
+async function loadSources() {
+    try {
+        const response = await fetch('/api/v1/sources', {
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+
+        if (response.ok) {
+            const sources = await response.json();
+            displaySources(sources);
+        }
+    } catch (err) {
+        showToast('Failed to load sources', 'error');
+    }
+}
+
+function displaySources(sources) {
+    const grid = document.getElementById('sourcesGrid');
+
+    if (sources.length === 0) {
+        grid.innerHTML = '';
+        document.getElementById('emptyState').style.display = 'block';
+        return;
+    }
+
+    document.getElementById('emptyState').style.display = 'none';
+
+    grid.innerHTML = sources.map(source => {
+        const iconClass = source.storage_type.toLowerCase();
+        const icon = getSourceIcon(source.storage_type);
+        return `
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-icon ${iconClass}">
+                        <i class="${icon}"></i>
+                    </div>
+                    <div>
+                        <div class="card-title">${source.name}</div>
+                        <div class="card-subtitle">${formatSourceType(source.storage_type)}</div>
+                    </div>
+                </div>
+                ${source.root_path ? `<p style="color: var(--gray); font-size: 13px; margin-bottom: 16px;">${source.root_path}</p>` : ''}
+                <div class="card-stats">
+                    <div class="stat">
+                        <div class="stat-value">${(source.total_files || 0).toLocaleString()}</div>
+                        <div class="stat-label">Files</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-value">${formatSize(source.total_size_bytes)}</div>
+                        <div class="stat-label">Size</div>
+                    </div>
+                </div>
+                <div style="margin-top: 16px; display: flex; gap: 8px;">
+                    <button class="btn btn-secondary" style="flex: 1; padding: 10px;" onclick="syncSource('${source.id}')">
+                        <i class="ri-refresh-line"></i> Sync
+                    </button>
+                    <button class="btn btn-secondary" style="padding: 10px;" onclick="deleteSource('${source.id}')">
+                        <i class="ri-delete-bin-line"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function getSourceIcon(type) {
+    const icons = {
+        'local': 'ri-folder-line',
+        'onedrive': 'ri-microsoft-line',
+        'gdrive': 'ri-google-line',
+        'idrive': 'ri-cloud-line'
+    };
+    return icons[type.toLowerCase()] || 'ri-folder-line';
+}
+
+function formatSourceType(type) {
+    const names = {
+        'local': 'Local Folder',
+        'onedrive': 'Microsoft OneDrive',
+        'gdrive': 'Google Drive',
+        'idrive': 'iDrive'
+    };
+    return names[type.toLowerCase()] || type;
+}
+
+function formatSize(bytes) {
+    if (!bytes) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let i = 0;
+    while (bytes >= 1024 && i < units.length - 1) {
+        bytes /= 1024;
+        i++;
+    }
+    return `${bytes.toFixed(1)} ${units[i]}`;
+}
+
+// Modals
+function showAddLocalModal() {
+    document.getElementById('localModal').classList.add('active');
+}
+
+function showIDriveModal() {
+    document.getElementById('idriveModal').classList.add('active');
+}
+
+function closeModal(id) {
+    document.getElementById(id).classList.remove('active');
+}
+
+// Add sources
+async function addLocalSource() {
+    const name = document.getElementById('localName').value.trim();
+    const path = document.getElementById('localPath').value.trim();
+
+    if (!name || !path) {
+        showToast('Please fill in all fields', 'warning');
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/v1/sources', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${localStorage.getItem('token')}`
+            },
+            body: JSON.stringify({
+                name: name,
+                storage_type: 'local',
+                root_path: path
+            })
+        });
+
+        if (response.ok) {
+            showToast('Folder added successfully!', 'success');
+            closeModal('localModal');
+            loadSources();
+        } else {
+            const error = await response.json();
+            showToast(error.detail || 'Failed to add folder', 'error');
+        }
+    } catch (err) {
+        showToast('Connection error', 'error');
+    }
+}
+
+async function addIDriveSource() {
+    const name = document.getElementById('idriveName').value.trim();
+    const accessKey = document.getElementById('idriveAccessKey').value.trim();
+    const secretKey = document.getElementById('idriveSecretKey').value.trim();
+    const bucket = document.getElementById('idriveBucket').value.trim();
+
+    if (!name || !accessKey || !secretKey || !bucket) {
+        showToast('Please fill in all fields', 'warning');
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/v1/sources/idrive', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${localStorage.getItem('token')}`
+            },
+            body: JSON.stringify({
+                name: name,
+                access_key: accessKey,
+                secret_key: secretKey,
+                bucket: bucket
+            })
+        });
+
+        if (response.ok) {
+            showToast('iDrive connected successfully!', 'success');
+            closeModal('idriveModal');
+            loadSources();
+        } else {
+            const error = await response.json();
+            showToast(error.detail || 'Failed to connect iDrive', 'error');
+        }
+    } catch (err) {
+        showToast('Connection error', 'error');
+    }
+}
+
+// OAuth
+function connectOneDrive() {
+    window.location.href = '/api/v1/sources/oauth/onedrive/start';
+}
+
+function connectGoogleDrive() {
+    window.location.href = '/api/v1/sources/oauth/gdrive/start';
+}
+
+// Sync
+async function syncSource(id) {
+    showToast('Starting sync...', 'success');
+
+    try {
+        const response = await fetch(`/api/v1/sources/${id}/sync`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+
+        if (response.ok) {
+            showToast('Sync started!', 'success');
+        } else {
+            showToast('Sync failed', 'error');
+        }
+    } catch (err) {
+        showToast('Connection error', 'error');
+    }
+}
+
+// Delete
+async function deleteSource(id) {
+    if (!confirm('Are you sure you want to remove this source? This will delete all indexed files from this source.')) {
+        return;
+    }
+
+    try {
+        const response = await fetch(`/api/v1/sources/${id}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+        });
+
+        if (response.ok) {
+            showToast('Source removed', 'success');
+            loadSources();
+        } else {
+            showToast('Failed to remove source', 'error');
+        }
+    } catch (err) {
+        showToast('Connection error', 'error');
+    }
+}
+
+function logout() {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    window.location.href = '/login';
+}
+
+loadSources();
+</script>
+{% endblock %}
